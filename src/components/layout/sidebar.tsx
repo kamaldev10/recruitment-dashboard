@@ -20,12 +20,12 @@ export function Sidebar() {
     <aside className="hidden md:flex flex-col w-60 min-h-screen sidebar-gradient text-sidebar-foreground">
       {/* Logo */}
       <div className="flex items-center gap-2.5 px-5 py-5 border-b border-white/8">
-        <div className="w-8 h-8 rounded-lg bg-transparent flex items-center justify-center shrink-0">
+        <div className="w-6 sm:w-8 h-6 sm:h-8 rounded-lg bg-blue-900 flex items-center justify-center shrink-0">
           <Image
-            src="/images/inovtek-logo.jpeg"
+            src="/images/inovtek-logo.png"
             alt="inovtek logo"
-            height="60"
-            width="60"
+            height="50"
+            width="50"
           />
         </div>
         <div>
