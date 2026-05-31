@@ -84,7 +84,7 @@ export function LoginForm() {
 
       <div className="pt-2 border-t border-border">
         <p className="text-xs text-muted-foreground text-center">
-          Demo: create a user in Supabase Auth then use those credentials
+          Demo: use email: admin123 and password: Admin123 to access
         </p>
       </div>
     </form>
