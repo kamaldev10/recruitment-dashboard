@@ -34,3 +34,40 @@ next-env.d.ts
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# logs
+*.log
+
+# cache
+.cache
+.parcel-cache
+.eslintcache
+*.tsbuildinfo
+
+# IDE
+.idea
+.vscode/*
+
+# Keep shared configs
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# AI tools
+.cursor/cache
+.cursor/workspace-storage
+.cursor/logs
+
+.claude/cache
+.claude/logs
+
+.windsurf/cache
+.windsurf/logs
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Prisma
+prisma/dev.db
+prisma/dev.db-journal
