@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Inovtek Cipta Digital — Recruitment Dashboard",
+  title: "Inovtek TalentHub — Recruitment Dashboard",
   description: "Inovtek Cipta Digital recruitment management platform",
 };
 
