@@ -1,4 +1,8 @@
-import { getDashboardStats, getJobs, getCandidates } from "@/lib/actions";
+import { getDashboardStats } from "@/features/dashboard/queries";
+import { getJobs } from "@/features/jobs/queries";
+import { getCandidates } from "@/features/candidates/queries";
+import { StatCard } from "@/features/dashboard/components/StatCard";
+import { EmptyState } from "@/shared/components/EmptyState";
 import {
   Briefcase,
   Users,
@@ -6,8 +10,15 @@ import {
   TrendingUp,
   ArrowUpRight,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/shared/components/ui/card";
+import { StatusBadge } from "@/shared/components/StatusBadge";
+import { AvatarInitials } from "@/shared/components/AvatarInitials";
+import { Button } from "@/shared/components/ui/button";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -16,86 +27,56 @@ export default async function DashboardPage() {
   const [stats, { data: recentJobs }, { data: recentCandidates }] =
     await Promise.all([getDashboardStats(), getJobs(), getCandidates()]);
 
-  const statCards = [
-    {
-      title: "Total Jobs",
-      value: stats.totalJobs,
-      sub: `${stats.openJobs} currently open`,
-      icon: Briefcase,
-      color: "text-blue-500",
-      bg: "bg-blue-50",
-    },
-    {
-      title: "Total Candidates",
-      value: stats.totalCandidates,
-      sub: "All applicants",
-      icon: Users,
-      color: "text-violet-500",
-      bg: "bg-violet-50",
-    },
-    {
-      title: "Applications",
-      value: stats.totalApplications,
-      sub: "Across all positions",
-      icon: FileText,
-      color: "text-amber-500",
-      bg: "bg-amber-50",
-    },
-    {
-      title: "Hired This Month",
-      value: stats.hiredThisMonth,
-      sub: "Successful placements",
-      icon: TrendingUp,
-      color: "text-emerald-500",
-      bg: "bg-emerald-50",
-    },
-  ];
-
   return (
     <div className="p-6 space-y-8">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Welcome back — here's what's happening
+          Welcome back — here&apos;s what&apos;s happening
         </p>
       </div>
 
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {statCards.map((card) => (
-          <Card
-            key={card.title}
-            className="stat-card-glow border-0 hover:shadow-md transition-shadow"
-          >
-            <CardContent className="p-5">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">
-                    {card.title}
-                  </p>
-                  <p className="text-3xl font-bold text-foreground mt-1.5">
-                    {card.value}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {card.sub}
-                  </p>
-                </div>
-                <div
-                  className={`w-10 h-10 rounded-xl ${card.bg} flex items-center justify-center flex-shrink-0`}
-                >
-                  <card.icon className={`w-5 h-5 ${card.color}`} />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+        <StatCard
+          title="Total Jobs"
+          value={stats.totalJobs}
+          sub={`${stats.openJobs} currently open`}
+          icon={Briefcase}
+          iconColor="text-blue-500"
+          iconBg="bg-blue-50"
+        />
+        <StatCard
+          title="Total Candidates"
+          value={stats.totalCandidates}
+          sub="All applicants"
+          icon={Users}
+          iconColor="text-violet-500"
+          iconBg="bg-violet-50"
+        />
+        <StatCard
+          title="Total Applications"
+          value={stats.totalApplications}
+          sub="Across all positions"
+          icon={FileText}
+          iconColor="text-amber-500"
+          iconBg="bg-amber-50"
+        />
+        <StatCard
+          title="Hired This Month"
+          value={stats.hiredThisMonth}
+          sub="Successful placements"
+          icon={TrendingUp}
+          iconColor="text-emerald-500"
+          iconBg="bg-emerald-50"
+        />
       </div>
 
       {/* Recent sections */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Recent Jobs */}
-        <Card className="border-0 stat-card-glow">
+        <Card className="rounded-xl border bg-card">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
               <CardTitle className="text-base">Recent Jobs</CardTitle>
@@ -108,32 +89,38 @@ export default async function DashboardPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            {recentJobs.slice(0, 5).map((job) => (
-              <div
-                key={job.id}
-                className="flex items-center justify-between py-2 border-b border-border last:border-0"
-              >
-                <div>
-                  <p className="text-sm font-medium">{job.title}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {job.department} · {job.location}
-                  </p>
+            {recentJobs.length === 0 ? (
+              <EmptyState
+                icon={Briefcase}
+                title="No jobs yet"
+                description="Create your first job posting to get started"
+                action={
+                  <Button asChild size="sm">
+                    <Link href="/jobs">Add New Job</Link>
+                  </Button>
+                }
+              />
+            ) : (
+              recentJobs.slice(0, 5).map((job) => (
+                <div
+                  key={job.id}
+                  className="flex items-center justify-between py-2 border-b border-border last:border-0"
+                >
+                  <div>
+                    <p className="text-sm font-medium">{job.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {job.department} · {job.location}
+                    </p>
+                  </div>
+                <StatusBadge status={job.status} />
                 </div>
-                <Badge variant={job.status as "open" | "closed" | "draft"}>
-                  {job.status}
-                </Badge>
-              </div>
-            ))}
-            {recentJobs.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-4">
-                No jobs yet
-              </p>
+              ))
             )}
           </CardContent>
         </Card>
 
         {/* Recent Candidates */}
-        <Card className="border-0 stat-card-glow">
+        <Card className="rounded-xl border bg-card">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
               <CardTitle className="text-base">Recent Candidates</CardTitle>
@@ -146,39 +133,35 @@ export default async function DashboardPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            {recentCandidates.slice(0, 5).map((candidate) => (
-              <div
-                key={candidate.id}
-                className="flex items-center justify-between py-2 border-b border-border last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-400 to-violet-500 flex items-center justify-center text-white text-xs font-semibold flex-shrink-0">
-                    {candidate.name.charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">{candidate.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {candidate.job_title}
-                    </p>
-                  </div>
-                </div>
-                <Badge
-                  variant={
-                    candidate.stage as
-                      | "applied"
-                      | "interview"
-                      | "hired"
-                      | "rejected"
-                  }
+            {recentCandidates.length === 0 ? (
+              <EmptyState
+                icon={Users}
+                title="No candidates yet"
+                description="Candidates will appear here once they apply"
+                action={
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/candidates">View Pipeline</Link>
+                  </Button>
+                }
+              />
+            ) : (
+              recentCandidates.slice(0, 5).map((candidate) => (
+                <div
+                  key={candidate.id}
+                  className="flex items-center justify-between py-2 border-b border-border last:border-0"
                 >
-                  {candidate.stage}
-                </Badge>
-              </div>
-            ))}
-            {recentCandidates.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-4">
-                No candidates yet
-              </p>
+                <div className="flex items-center gap-3">
+                  <AvatarInitials name={candidate.name} />
+                  <div>
+                      <p className="text-sm font-medium">{candidate.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {candidate.job_title}
+                      </p>
+                    </div>
+                  </div>
+                <StatusBadge status={candidate.stage} />
+                </div>
+              ))
             )}
           </CardContent>
         </Card>
