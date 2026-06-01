@@ -1,0 +1,231 @@
+---
+description:
+alwaysApply: true
+---
+
+# CLAUDE.md
+
+This file defines how Claude (and any AI coding assistant) must behave in this repository.
+Read this before touching any file.
+
+---
+
+## Project Overview
+
+**Inovtek TalentHub** — Mini Recruitment Dashboard
+Stack: Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · shadcn/ui · Supabase · Vercel
+
+---
+
+## Folder Structure — Feature-First
+
+```
+app/
+  (auth)/
+    login/page.tsx
+  (dashboard)/
+    layout.tsx            ← sidebar + mobile nav
+    dashboard/page.tsx
+    jobs/page.tsx
+    candidates/page.tsx
+  layout.tsx
+  globals.css
+
+features/                 ← ALL domain logic lives here
+  jobs/
+    components/           ← JobCard, JobForm, JobsClient
+    actions.ts            ← server actions for jobs only
+    queries.ts            ← supabase queries for jobs only
+    types.ts              ← Job, JobStatus types
+    schema.ts             ← zod validation schema
+  candidates/
+    components/           ← CandidateCard, KanbanColumn
+    actions.ts
+    queries.ts
+    types.ts
+  auth/
+    components/           ← LoginForm
+    actions.ts
+    types.ts
+  dashboard/
+    components/           ← StatCard, RecentList
+    queries.ts
+
+shared/
+  components/
+    ui/                   ← button, input, badge, card, dialog, select
+    layout/               ← Sidebar, MobileNav
+  lib/
+    supabase/             ← client.ts, server.ts, middleware.ts
+    utils.ts
+  types/
+    index.ts              ← shared base types only
+
+middleware.ts
+```
+
+> Rule: if a component, action, or query is used by only ONE feature → it lives inside `features/<name>/`.
+> If used by 2+ features → it moves to `shared/`.
+
+---
+
+## Architecture Decisions
+
+| Concern       | Decision                                               | Reason                              |
+| ------------- | ------------------------------------------------------ | ----------------------------------- |
+| Auth          | Supabase Auth                                          | Built-in, RLS support               |
+| Data fetching | Server Components + Server Actions                     | No API layer needed at this scale   |
+| State         | URL params (search/filter) + local React state (forms) | Shareable URLs, no global state lib |
+| Forms         | Controlled React, no library                           | Simpler at this scale               |
+| Validation    | Zod in `features/*/schema.ts`                          | Type-safe, reusable                 |
+| Styling       | Tailwind CSS v4 + shadcn/ui primitives                 | Consistent, overridable             |
+| Deployment    | Vercel (auto from GitHub)                              | Zero config, edge-ready             |
+
+---
+
+## TypeScript Rules
+
+- **Zero `any` types** — use `unknown` then narrow, or use Zod to parse
+- All Server Actions must have explicit return types: `Promise<{ error: string | null }>`
+- Supabase results must be cast to domain types from `features/*/types.ts`
+- Use `satisfies` over `as` when possible
+- Run `npx tsc --noEmit` before every push — must exit 0
+
+---
+
+## File Conventions
+
+| Pattern        | Where                    | Rule                                                 |
+| -------------- | ------------------------ | ---------------------------------------------------- |
+| `page.tsx`     | `app/(dashboard)/*/`     | Server Component — fetch here, pass as props         |
+| `*-client.tsx` | `features/*/components/` | Must have `"use client"` at top                      |
+| `actions.ts`   | `features/*/`            | Must have `"use server"` at top                      |
+| `queries.ts`   | `features/*/`            | Server-only Supabase queries, no "use server" needed |
+| `types.ts`     | `features/*/`            | Domain types for that feature only                   |
+| `schema.ts`    | `features/*/`            | Zod schemas for forms and API inputs                 |
+
+---
+
+## Component Rules
+
+- Presentational components are **pure** — no data fetching, no server actions
+- Data fetching happens in `page.tsx` (server) or in feature `queries.ts`
+- Never fetch data inside a component body
+- Pass data as props: `page.tsx` → layout → component
+- New shadcn/ui primitives go in `shared/components/ui/` — never in `features/`
+
+---
+
+## Styling Rules — Modern SaaS 2026
+
+- **Tailwind utility classes only** — no inline `style={}` unless Tailwind physically cannot do it
+- **Mobile-first always**: write base (375px), then `md:` (768px), then `lg:` (1024px)
+- **4px grid**: all spacing is multiples of 4 — `p-4`, `gap-6`, `mb-8`. Never `p-[7px]`
+- **3 font sizes**: `text-sm` (14px body), `text-base` (16px), `text-xl+` (display/headings)
+- **Font weight**: labels = `font-medium` (500), body = `font-normal` (400). Never `font-bold` in tables
+- **Semantic colors from CSS vars**: `text-muted-foreground`, `bg-secondary`, `border-border` — never hardcode hex
+- **Status badge colors**: open=emerald · closed=red · draft=amber · applied=blue · interview=violet · hired=emerald
+- **Card anatomy**: `rounded-xl border bg-card shadow-sm p-5` — no drop-shadow on cards, use border
+- **Transitions**: `transition-all duration-150` on interactive elements. 150ms = snappy. Never 300ms+
+- **Touch targets**: minimum `h-10` (40px) for all mobile-tappable elements
+- **Sidebar**: dark bg `hsl(224 20% 11%)`, active item = accent border + subtle fill, NOT full color bg
+
+---
+
+## Error Handling
+
+- All Server Actions return `{ error: string | null }` or `{ data: T; error: string | null }` — **never throw**
+- Client forms: show inline error below field, spinner on submit button, disable while loading
+- Use `router.refresh()` after mutations — not full page reload
+- Never use `alert()` for errors
+
+---
+
+## Reusability Rules
+
+- A component used once → co-locate in `features/<name>/components/`
+- A component used 2+ times → move to `shared/components/`
+- A utility function used 2+ times → move to `shared/lib/utils.ts`
+- A type used across 2+ features → move to `shared/types/index.ts`
+- **Never copy-paste** a component — abstract it first
+
+---
+
+## Supabase Patterns
+
+```typescript
+// ✅ Correct pattern for queries.ts
+import { createClient } from "@/shared/lib/supabase/server";
+import type { Job } from "./types";
+
+export async function getJobs(
+  search?: string,
+  status?: string,
+): Promise<{ data: Job[]; error: string | null }> {
+  const supabase = await createClient();
+  let query = supabase
+    .from("jobs")
+    .select("id, title, department, location, type, status, created_at")
+    .order("created_at", { ascending: false });
+  if (search) query = query.ilike("title", `%${search}%`);
+  if (status && status !== "all") query = query.eq("status", status);
+  const { data, error } = await query;
+  if (error) return { data: [], error: error.message };
+  return { data: data as Job[], error: null };
+}
+
+// ✅ Correct pattern for actions.ts
+("use server");
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/shared/lib/supabase/server";
+import type { JobStatus } from "./types";
+
+export async function createJob(
+  input: CreateJobInput,
+): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const { error } = await supabase.from("jobs").insert([input]);
+  if (error) return { error: error.message };
+  revalidatePath("/jobs");
+  return { error: null };
+}
+
+// ❌ Wrong — throws, raw data, any types, select *
+export async function getJobs() {
+  const supabase = await createClient();
+  const { data } = await supabase.from("jobs").select("*"); // select * in production
+  return data; // raw, untyped, no error handling
+}
+```
+
+---
+
+## Deployment — Vercel
+
+- Push to `main` → auto-deploy on Vercel
+- **Always run `npm run build` locally before pushing** — Vercel build must not fail
+- Environment variables required on Vercel dashboard:
+  - `NEXT_PUBLIC_SUPABASE_URL`
+  - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- Never commit `.env.local` — it's in `.gitignore`
+- Never use service role key on the client side
+
+---
+
+## Commands
+
+```bash
+npm run dev          # Dev server
+npm run build        # Production build — must pass before push
+npm run lint         # ESLint
+npx tsc --noEmit     # TypeScript check — must pass before push
+```
+
+---
+
+## Environment Variables
+
+| Variable                        | Required | Notes                                    |
+| ------------------------------- | -------- | ---------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`      | ✅       | From Supabase dashboard → Settings → API |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✅       | anon public key only                     |

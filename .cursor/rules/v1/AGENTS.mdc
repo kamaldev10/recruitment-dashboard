@@ -1,0 +1,338 @@
+---
+alwaysApply: true
+---
+
+---
+
+description:
+alwaysApply: true
+
+---
+
+# AGENTS.md
+
+Instructions for AI agents (Claude, Cursor, Copilot, Codex, etc.) working in this codebase.
+
+> **Read CLAUDE.md first, then this file, before making any change.**
+
+---
+
+## Agent Roles
+
+### Frontend Agent
+
+**Owns:** UI, pages, styling, client-side interactivity
+
+**Allowed to touch:**
+
+- `app/(dashboard)/**` — page components and layouts
+- `app/login/**` — auth UI
+- `features/*/components/` — feature-scoped UI components
+- `shared/components/` — reusable UI primitives
+- `app/globals.css` — global styles and CSS variables
+
+**Must NOT touch:**
+
+- `shared/lib/supabase/**` — infrastructure
+- `middleware.ts` — auth routing
+- `supabase-schema.sql` — database schema
+- `features/*/actions.ts` — server-side mutations
+
+**Rules:**
+
+1. All new components go in `features/<name>/components/` if feature-scoped, or `shared/components/ui/` if reusable
+2. Always use existing `shared/components/ui/*` primitives — never reinvent Button, Input, Badge, Card
+3. New pages **must** be inside `(dashboard)/` route group to automatically inherit the sidebar layout
+4. Client components need `"use client"` at the top, before any imports
+5. Mobile-first always: write `base` styles (375px) first, then `md:` (768px), then `lg:` (1024px)
+6. Every interactive element needs: loading state + disabled state during async
+7. Every list/table needs an empty state: icon + message + CTA
+8. Every form error must show inline, in red, below the relevant field — never `alert()`
+9. Minimum touch target: `h-10` (40px) for all buttons on mobile
+10. Use `transition-all duration-150` on hover/focus states — nothing slower
+
+**Modern SaaS style checklist (apply to every component):**
+
+- Cards: `rounded-xl border bg-card p-5` — no drop-shadows
+- Stat cards: large number + muted label + colored icon in rounded bg
+- Badges: use semantic variants (`open`=emerald, `applied`=blue, `hired`=emerald, `interview`=violet, `rejected`=red/muted)
+- Sidebar: dark bg, active = accent border + subtle fill, never full color highlight
+- Tables/lists: `h-12` row height, hover `bg-muted/50`, no zebra striping needed
+- Kanban cards: white bg on colored column bg, avatar initials, badge, actions on hover
+
+---
+
+### Backend Agent
+
+**Owns:** Server Actions, Supabase queries, auth logic, validation, types
+
+**Allowed to touch:**
+
+- `features/*/actions.ts` — server mutations
+- `features/*/queries.ts` — Supabase reads
+- `features/*/types.ts` — domain types
+- `features/*/schema.ts` — Zod validation schemas
+- `shared/lib/supabase/**` — Supabase client config
+- `shared/types/` — shared base types
+- `middleware.ts` — route protection
+
+**Must NOT touch:**
+
+- `features/*/components/` — not a logic concern
+- `shared/components/` — not a logic concern
+- `app/globals.css` — not a logic concern
+
+**Rules:**
+
+1. `actions.ts` = mutations only (`"use server"` at top of file)
+2. `queries.ts` = reads only (no `"use server"` needed — imported in Server Components)
+3. Return shape is always `{ data: T; error: string | null }` or `{ error: string | null }` — **never throw**
+4. Always call `revalidatePath()` after any mutation
+5. Never use `select("*")` in queries — always specify columns explicitly (performance)
+6. RLS handles authorization — never duplicate `user_id` checks in Server Actions
+7. Cast Supabase results to domain types from `features/*/types.ts`
+8. Validate all inputs with Zod schemas from `features/*/schema.ts` before hitting the DB
+9. Never expose service role key — use anon key only on client
+
+---
+
+## Feature Structure Template
+
+When adding a new domain (e.g. "offers", "interviews"), create this structure:
+
+```
+features/
+  <name>/
+    components/
+      <Name>Card.tsx       ← display component
+      <Name>Form.tsx       ← form with controlled inputs
+      <Name>sClient.tsx    ← "use client" wrapper for page
+    actions.ts             ← "use server" mutations
+    queries.ts             ← supabase reads (server-only)
+    types.ts               ← domain types
+    schema.ts              ← zod schemas
+```
+
+Then wire it up:
+
+```
+app/(dashboard)/<name>/page.tsx   ← Server Component: fetch → pass props to Client
+```
+
+---
+
+## Task Workflow
+
+Follow this sequence for every task:
+
+```
+1. Read CLAUDE.md + AGENTS.md
+2. Identify which agent role applies (frontend / backend / both)
+3. Check existing patterns — match the codebase conventions before inventing new ones
+4. Write the smallest possible change that solves the task
+5. npx tsc --noEmit   → must exit 0
+6. npm run build      → must exit 0
+7. Task is done
+```
+
+---
+
+## Common Patterns — Copy Exactly
+
+### Feature query (queries.ts)
+
+```typescript
+import { createClient } from "@/shared/lib/supabase/server";
+import type { Candidate, CandidateStage } from "./types";
+
+export async function getCandidates(
+  stage?: CandidateStage,
+): Promise<{ data: Candidate[]; error: string | null }> {
+  const supabase = await createClient();
+  let query = supabase
+    .from("candidates")
+    .select("id, name, email, phone, stage, job_id, applied_at, jobs(title)")
+    .order("applied_at", { ascending: false });
+  if (stage) query = query.eq("stage", stage);
+  const { data, error } = await query;
+  if (error) return { data: [], error: error.message };
+  return {
+    data: (data ?? []).map((c) => ({
+      ...c,
+      job_title: (c.jobs as { title?: string } | null)?.title ?? "—",
+    })) as Candidate[],
+    error: null,
+  };
+}
+```
+
+### Feature action (actions.ts)
+
+```typescript
+"use server";
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/shared/lib/supabase/server";
+import { createJobSchema } from "./schema";
+
+export async function createJob(
+  input: unknown,
+): Promise<{ error: string | null }> {
+  const parsed = createJobSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.errors[0].message };
+  const supabase = await createClient();
+  const { error } = await supabase.from("jobs").insert([parsed.data]);
+  if (error) return { error: error.message };
+  revalidatePath("/jobs");
+  return { error: null };
+}
+```
+
+### Zod schema (schema.ts)
+
+```typescript
+import { z } from "zod";
+
+export const createJobSchema = z.object({
+  title: z.string().min(2, "Title is required"),
+  department: z.string().min(1, "Department is required"),
+  location: z.string().min(1, "Location is required"),
+  type: z.enum(["full-time", "part-time", "contract", "remote"]),
+  status: z.enum(["open", "closed", "draft"]),
+  description: z.string().optional(),
+});
+
+export type CreateJobInput = z.infer<typeof createJobSchema>;
+```
+
+### Page (Server Component)
+
+```typescript
+// app/(dashboard)/jobs/page.tsx
+import { getJobs } from "@/features/jobs/queries"
+import { JobsClient } from "@/features/jobs/components/JobsClient"
+
+export const dynamic = "force-dynamic"
+
+interface Props {
+  searchParams: Promise<{ search?: string; status?: string }>
+}
+
+export default async function JobsPage({ searchParams }: Props) {
+  const params = await searchParams
+  const { data: jobs, error } = await getJobs(params.search, params.status)
+  if (error) return <p className="text-sm text-destructive p-6">{error}</p>
+  return <JobsClient jobs={jobs} initialSearch={params.search ?? ""} initialStatus={params.status ?? "all"} />
+}
+```
+
+### Client component (features/jobs/components/JobsClient.tsx)
+
+```typescript
+"use client"
+import { useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
+import { createJob } from "../actions"
+import type { Job } from "../types"
+import { Button } from "@/shared/components/ui/button"
+import { Loader2 } from "lucide-react"
+
+interface Props {
+  jobs: Job[]
+  initialSearch: string
+  initialStatus: string
+}
+
+export function JobsClient({ jobs, initialSearch, initialStatus }: Props) {
+  const router = useRouter()
+  const [isPending, startTransition] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  async function handleCreate(formData: unknown) {
+    setLoading(true)
+    setError(null)
+    const result = await createJob(formData)
+    if (result.error) { setError(result.error); setLoading(false); return }
+    setLoading(false)
+    router.refresh()
+  }
+
+  return (
+    <div className="p-6 space-y-6">
+      {/* header, filters, grid */}
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <Button disabled={loading} onClick={() => handleCreate({})}>
+        {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save"}
+      </Button>
+    </div>
+  )
+}
+```
+
+---
+
+## Shared Component Rules
+
+A component becomes "shared" when it is used by 2+ features.
+
+```
+shared/components/ui/       ← shadcn primitives: Button, Input, Badge, Card, Dialog, Select
+shared/components/layout/   ← Sidebar, MobileNav (used by all dashboard pages)
+```
+
+Never put business logic in shared components. They receive data via props only.
+
+---
+
+## File Naming
+
+| File              | Convention          | Example                         |
+| ----------------- | ------------------- | ------------------------------- |
+| Page              | `page.tsx`          | `app/(dashboard)/jobs/page.tsx` |
+| Client wrapper    | `<Name>sClient.tsx` | `JobsClient.tsx`                |
+| Form component    | `<Name>Form.tsx`    | `JobForm.tsx`                   |
+| Display component | `<Name>Card.tsx`    | `CandidateCard.tsx`             |
+| Column/section    | `<Name>Column.tsx`  | `KanbanColumn.tsx`              |
+| Shared primitive  | lowercase           | `button.tsx`, `badge.tsx`       |
+| Hook              | `use-<name>.ts`     | `use-debounce.ts`               |
+| Server query      | `queries.ts`        | `features/jobs/queries.ts`      |
+| Server action     | `actions.ts`        | `features/jobs/actions.ts`      |
+
+---
+
+## Deployment Checklist
+
+Before pushing to GitHub (triggers Vercel auto-deploy):
+
+- [ ] `npm run build` exits 0
+- [ ] `npx tsc --noEmit` exits 0
+- [ ] No `any` types introduced
+- [ ] Mobile tested at 375px (mentally trace the layout)
+- [ ] Desktop tested at 1280px
+- [ ] All loading states handled
+- [ ] All empty states handled
+- [ ] All error states handled
+- [ ] No hardcoded hex colors — use Tailwind or CSS vars
+- [ ] No `console.log` left in production code
+- [ ] `.env.local` is NOT committed
+
+---
+
+## Definition of Done
+
+A task is **done** when:
+
+1. `npm run build` ✅
+2. `npx tsc --noEmit` ✅
+3. Feature works on mobile (375px) and desktop (1280px)
+4. No console errors in browser
+5. Empty, loading, and error states all handled
+6. Code follows feature-first structure above
+
+A task is **NOT done** if:
+
+- TypeScript errors exist (even in unrelated files)
+- Only works on desktop
+- Missing loading or error states
+- Uses `any` types
+- Breaks existing features
